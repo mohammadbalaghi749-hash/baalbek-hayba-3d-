@@ -5,9 +5,13 @@ on:
   push:
     branches: [ main ]
 
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,30 +21,33 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install dependencies and add iOS platform
+      - name: Install dependencies and add iOS
         run: |
           npm install
-          npx cap add ios
+          npx cap add ios || true
           npx cap sync ios
 
-      - name: Build unsigned IPA
+      - name: Build unsigned iOS app
         run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
+            -archivePath $PWD/build/App.xcarchive \
+            CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_IDENTITY=""
+            CODE_SIGNING_ALLOWED=NO \
+            archive
 
+      - name: Package IPA
+        run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -r ../../BaalbekHayba3D-unsigned.ipa Payload
+          cp -r ios/App/build/App.xcarchive/Products/Applications/App.app Payload/
+          zip -r App.ipa Payload
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BaalbekHayba3D-IPA
-          path: BaalbekHayba3D-unsigned.ipa
+          name: baalbek-hayba-3d-ipa
+          path: App.ipa
